@@ -1,6 +1,8 @@
 {
   "name": "milk-farm-management-root",
-  "private": true,
+  "private": true,"engines": {
+  "node": "26.x"
+},
   "scripts": {
     "dev": "npm --prefix ./milk-farm-management-master run dev",
     "build": "npm --prefix ./milk-farm-management-master run build",
