@@ -1,4 +1,4 @@
-
+{
   "name": "milk-farm-backend",
   "version": "1.0.0",
   "main": "server.js",
@@ -11,3 +11,4 @@
   "dependencies": {
     "@vercel/postgres": "^0.10.0"
   }
+}
