@@ -11,6 +11,7 @@ const {
   ensureStateRow,
   getLocalDataDir,
   readAuthPostgres,
+    writeAuthPostgres,
   readStatePostgres,
   writeStatePostgres,
 } = require('./persistence');
@@ -374,6 +375,17 @@ async function readAuthStore() {
   }
 }
 
+async function writeAuthStore(store) {
+  if (shouldUsePostgres()) {
+    return writeAuthPostgres({ normalizeAuthStore }, store);
+  }
+
+  const next = normalizeAuthStore(store);
+  next.updatedAt = new Date().toISOString();
+  await fs.mkdir(DATA_DIR, { recursive: true });
+  await fs.writeFile(AUTH_FILE, JSON.stringify(next, null, 2), 'utf8');
+  return next;
+}
 async function createSession(userId) {
   const { token } = await sessionStore.create(userId, SESSION_TTL_MS);
   return token;
@@ -549,6 +561,51 @@ async function handleAuth(req, res, pathname, authContext) {
     });
   }
 
+    if (pathname === '/api/auth/register') {
+    if (req.method !== 'POST') {
+      throw createHttpError(405, 'Method not allowed');
+    }
+
+    const body = await readJsonBody(req);
+    const username = asString(body.username).trim().toLowerCase();
+    const password = asString(body.password);
+    const displayName = asString(body.displayName).trim() || username;
+
+    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) {
+      throw createHttpError(400, 'Username must be 3-30 characters: letters, numbers, dot, dash or underscore');
+    }
+    if (password.length < 8 || password.length > 100) {
+      throw createHttpError(400, 'Password must be 8 to 100 characters');
+    }
+    if (displayName.length > 60) {
+      throw createHttpError(400, 'Name is too long');
+    }
+
+    const store = await readAuthStore();
+    if (store.users.some((entry) => entry.username === username)) {
+      throw createHttpError(409, 'That username is already taken');
+    }
+
+    const now = new Date().toISOString();
+    const { salt, hash } = hashPassword(password);
+    const user = {
+      id: randomUUID(),
+      username,
+      displayName,
+      role: ROLE_VIEWER,
+      passwordHash: hash,
+      salt,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await writeAuthStore({ ...store, users: [...store.users, user] });
+    const token = await createSession(user.id);
+
+    return sendJson(res, 201, {
+      data: { token, expiresInMs: SESSION_TTL_MS, user: toPublicUser(user) },
+    });
+  }
   if (pathname === '/api/auth/me') {
     if (req.method !== 'GET') {
       throw createHttpError(405, 'Method not allowed');
@@ -891,7 +948,7 @@ async function requestRouter(req, res) {
   }
 
   if (pathname.startsWith('/api/auth')) {
-    if (pathname === '/api/auth/login') {
+        if (pathname === '/api/auth/login' || pathname === '/api/auth/register') {
       return handleAuth(req, res, pathname, null);
     }
 
