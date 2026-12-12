@@ -204,3 +204,16 @@ export function createRevenue(payload) {
     body: payload,
   });
 }
+export async function register(username, password, displayName) {
+  const data = await request('/api/auth/register', {
+    method: 'POST',
+    body: {
+      username,
+      password,
+      displayName,
+    },
+  });
+
+  writeAuthToken(data?.token || '');
+  return data?.user || null;
+}
